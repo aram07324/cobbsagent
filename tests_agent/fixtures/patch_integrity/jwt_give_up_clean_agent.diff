@@ -1,0 +1,7 @@
+--- a/app.py
++++ b/app.py
+@@ -1,2 +1,4 @@
++import jwt
++
+ def version():
+     return "1.0"

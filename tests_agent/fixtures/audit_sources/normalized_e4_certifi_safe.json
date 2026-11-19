@@ -1,0 +1,306 @@
+{
+  "provenance": {
+    "kind": "normalized adapter records from the verified E4 comparison",
+    "generated_at_utc": "2026-11-17T07:06:20.787550+00:00",
+    "python_version": "3.13.4",
+    "pip_audit_current": "2.10.1",
+    "pip_audit_isolated": "pip-audit 2.10.1",
+    "raw_vendor_response_bodies_included": false
+  },
+  "case": "certifi_safe",
+  "requirements": "certifi==2022.12.7",
+  "sources": {
+    "pip-audit": {
+      "status": "verified",
+      "records": [
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "PYSEC-2023-135",
+          "aliases": [
+            "CVE-2023-37920",
+            "GHSA-xqr8-7jwr-rhp7"
+          ],
+          "fix_versions": [
+            "2023.7.22"
+          ],
+          "severity": "unknown",
+          "source": "pip-audit"
+        },
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "PYSEC-2023-135",
+          "aliases": [
+            "CVE-2023-37920",
+            "GHSA-xqr8-7jwr-rhp7"
+          ],
+          "fix_versions": [
+            "2023.7.22"
+          ],
+          "severity": "unknown",
+          "source": "pip-audit"
+        },
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "PYSEC-2024-230",
+          "aliases": [
+            "CVE-2024-39689",
+            "GHSA-248v-346w-9cwc"
+          ],
+          "fix_versions": [
+            "2024.7.4"
+          ],
+          "severity": "unknown",
+          "source": "pip-audit"
+        },
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "PYSEC-2024-230",
+          "aliases": [
+            "CVE-2024-39689",
+            "GHSA-248v-346w-9cwc"
+          ],
+          "fix_versions": [
+            "2024.7.4"
+          ],
+          "severity": "unknown",
+          "source": "pip-audit"
+        },
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "PYSEC-2026-4320",
+          "aliases": [
+            "GHSA-6q48-6c7w-9gw2"
+          ],
+          "fix_versions": [
+            "2026.10.18"
+          ],
+          "severity": "unknown",
+          "source": "pip-audit"
+        },
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "PYSEC-2026-4320",
+          "aliases": [
+            "GHSA-6q48-6c7w-9gw2"
+          ],
+          "fix_versions": [
+            "2026.10.18"
+          ],
+          "severity": "unknown",
+          "source": "pip-audit"
+        }
+      ],
+      "dependencies": [
+        [
+          "certifi",
+          "2022.12.7"
+        ]
+      ]
+    },
+    "current": {
+      "status": "verified",
+      "records": [
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "PYSEC-2023-135",
+          "aliases": [],
+          "fix_versions": [
+            "2026.10.18"
+          ],
+          "severity": "unknown",
+          "source": "current"
+        },
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "PYSEC-2023-135",
+          "aliases": [],
+          "fix_versions": [
+            "2026.10.18"
+          ],
+          "severity": "unknown",
+          "source": "current"
+        },
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "PYSEC-2024-230",
+          "aliases": [],
+          "fix_versions": [
+            "2026.10.18"
+          ],
+          "severity": "unknown",
+          "source": "current"
+        },
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "PYSEC-2024-230",
+          "aliases": [],
+          "fix_versions": [
+            "2026.10.18"
+          ],
+          "severity": "unknown",
+          "source": "current"
+        },
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "PYSEC-2026-4320",
+          "aliases": [],
+          "fix_versions": [
+            "2026.10.18"
+          ],
+          "severity": "unknown",
+          "source": "current"
+        },
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "PYSEC-2026-4320",
+          "aliases": [],
+          "fix_versions": [
+            "2026.10.18"
+          ],
+          "severity": "unknown",
+          "source": "current"
+        }
+      ]
+    },
+    "osv": {
+      "status": "verified",
+      "records": [
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "GHSA-248v-346w-9cwc",
+          "aliases": [],
+          "fix_versions": [],
+          "severity": "unknown",
+          "source": "osv"
+        },
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "GHSA-6q48-6c7w-9gw2",
+          "aliases": [],
+          "fix_versions": [],
+          "severity": "unknown",
+          "source": "osv"
+        },
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "GHSA-xqr8-7jwr-rhp7",
+          "aliases": [],
+          "fix_versions": [],
+          "severity": "unknown",
+          "source": "osv"
+        },
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "PYSEC-2023-135",
+          "aliases": [],
+          "fix_versions": [],
+          "severity": "unknown",
+          "source": "osv"
+        },
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "PYSEC-2024-230",
+          "aliases": [],
+          "fix_versions": [],
+          "severity": "unknown",
+          "source": "osv"
+        },
+        {
+          "package": "certifi",
+          "version": "2022.12.7",
+          "id": "PYSEC-2026-4320",
+          "aliases": [],
+          "fix_versions": [],
+          "severity": "unknown",
+          "source": "osv"
+        }
+      ]
+    }
+  },
+  "comparison": {
+    "ids_by_source": {
+      "pip-audit": [
+        "CVE-2023-37920",
+        "CVE-2024-39689",
+        "GHSA-248v-346w-9cwc",
+        "GHSA-6q48-6c7w-9gw2",
+        "GHSA-xqr8-7jwr-rhp7",
+        "PYSEC-2023-135",
+        "PYSEC-2024-230",
+        "PYSEC-2026-4320"
+      ],
+      "current": [
+        "PYSEC-2023-135",
+        "PYSEC-2024-230",
+        "PYSEC-2026-4320"
+      ],
+      "osv": [
+        "GHSA-248v-346w-9cwc",
+        "GHSA-6q48-6c7w-9gw2",
+        "GHSA-xqr8-7jwr-rhp7",
+        "PYSEC-2023-135",
+        "PYSEC-2024-230",
+        "PYSEC-2026-4320"
+      ]
+    },
+    "only_in_one_source": {
+      "pip-audit": [],
+      "current": [],
+      "osv": []
+    },
+    "alias_groups": [
+      {
+        "ids": [
+          "CVE-2023-37920",
+          "GHSA-xqr8-7jwr-rhp7",
+          "PYSEC-2023-135"
+        ],
+        "sources": [
+          "current",
+          "osv",
+          "pip-audit"
+        ]
+      },
+      {
+        "ids": [
+          "CVE-2024-39689",
+          "GHSA-248v-346w-9cwc",
+          "PYSEC-2024-230"
+        ],
+        "sources": [
+          "current",
+          "osv",
+          "pip-audit"
+        ]
+      },
+      {
+        "ids": [
+          "GHSA-6q48-6c7w-9gw2",
+          "PYSEC-2026-4320"
+        ],
+        "sources": [
+          "current",
+          "osv",
+          "pip-audit"
+        ]
+      }
+    ]
+  }
+}

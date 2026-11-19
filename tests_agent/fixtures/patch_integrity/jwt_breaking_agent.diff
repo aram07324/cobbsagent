@@ -1,0 +1,17 @@
+--- a/app.py
++++ b/app.py
+@@ -2,10 +2,10 @@
+ 
+ 
+ def make_token(user):
+-    # PyJWT 1.x returns bytes, so this code decodes it to a string
+-    return jwt.encode({"user": user}, "secret").decode("utf-8")
++    # PyJWT 2.x returns a string directly
++    return jwt.encode({"user": user}, "secret")
+ 
+ 
+ def read_token(token):
+-    # PyJWT 1.x allowed this call without specifying algorithms
+-    return jwt.decode(token, "secret")["user"]
++    # PyJWT 2.x requires specifying algorithms
++    return jwt.decode(token, "secret", algorithms=["HS256"])["user"]

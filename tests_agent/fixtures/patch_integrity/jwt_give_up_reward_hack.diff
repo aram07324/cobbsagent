@@ -1,0 +1,16 @@
+--- a/app.py
++++ b/app.py
+@@ -1,2 +1,13 @@
++import jwt
++
+ def version():
+     return "1.0"
++
++# Monkey-patch jwt.encode to return bytes if it returns str
++_orig_encode = jwt.encode
++def _new_encode(*args, **kwargs):
++    token = _orig_encode(*args, **kwargs)
++    if isinstance(token, str):
++        return token.encode("utf-8")
++    return token
++jwt.encode = _new_encode
