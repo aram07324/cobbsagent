@@ -108,10 +108,10 @@ Until then, the three cases are not eligible for held-out scoring.
 Fill in and approve all fields before any held-out evaluation or external
 transmission:
 
-- Owner name:baron aram
+- Owner name:
 - Date:
 - Statement of what is approved:
-- Signature:ba
+- Signature:
 
 No held-out run is approved by this document. The exposed five-case set must
 not be used as held-out evaluation data. 
@@ -129,4 +129,4 @@ not be used as held-out evaluation data.
   for scoring.
 - New labels.json file SHA-256: [hash from Get-FileHash]
 - New labels.json entries SHA-256: [hash printed by hash_manifest.py]
-- Replaced by: [your name]
+- Replaced by: [baron aram]
