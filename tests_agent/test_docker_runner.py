@@ -220,6 +220,18 @@ def test_sanitize_host_paths_redacts_quote_and_period_suffixes() -> None:
     assert sanitized == '"<wheelhouse>" <wheelhouse>.'
 
 
+def test_sanitize_host_paths_resolves_windows_temp_alias() -> None:
+    temp_alias = tempfile.gettempdir()
+    temp_path = str(Path(temp_alias).resolve())
+    value = f"{temp_path}\\diagnostic.txt"
+
+    sanitized = docker_runner.sanitize_host_paths(
+        value, temp_alias, Path.home(),
+    )
+
+    assert sanitized == "<temp>\\diagnostic.txt"
+
+
 def test_sanitize_host_paths_preserves_similarly_named_paths() -> None:
     home = r"C:\Users\someone"
     temp = r"D:\Temp"

@@ -100,7 +100,7 @@ def verify_manifest(root: Path, manifest: Path) -> tuple[int, str]:
     if not manifest.is_file():
         raise ValueError(f"manifest does not exist: {manifest}")
     try:
-        document: Any = json.loads(manifest.read_text(encoding="utf-8"))
+        document: Any = json.loads(manifest.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"could not read manifest: {exc}") from exc
     if not isinstance(document, dict) or document.get("schema_version") != 1:

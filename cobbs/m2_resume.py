@@ -7,6 +7,8 @@ import argparse
 from pathlib import Path
 from typing import Any
 
+from .heldout_files import ignore_protected_case_artifacts
+
 from .safety import safe_path
 from .m2_diff import _read_text_files
 from .m2_metadata import _package_key
@@ -170,11 +172,19 @@ def _newer_version(candidate: str | None, current: str) -> bool:
 
 def _copy_repository(source: Path, destination: Path) -> None:
     """Copy source edits while excluding caches and preserving prior agent changes."""
+    ignored_generated = shutil.ignore_patterns(
+        ".git", ".venv", "venv", "__pycache__", ".pytest_cache",
+    )
+
+    def ignored(directory: str, names: list[str]) -> set[str]:
+        return (
+            set(ignored_generated(directory, names))
+            | ignore_protected_case_artifacts(directory, names)
+        )
+
     shutil.copytree(
         source, destination, dirs_exist_ok=True,
-        ignore=shutil.ignore_patterns(
-            ".git", ".venv", "venv", "__pycache__", ".pytest_cache",
-        ),
+        ignore=ignored,
     )
 
 def discover_repositories(paths: list[Path]) -> list[Path]:

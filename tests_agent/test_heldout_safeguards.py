@@ -9,12 +9,16 @@ import pytest
 # For real symlink checks, open PowerShell with "Run as administrator" and run:
 # & 'C:\Program Files\Python313\python.exe' -B -m pytest -q -p no:cacheprovider tests_agent\test_heldout_safeguards.py -k "safe_path_rejects_traversal_and_symlinks or manifest_rejects_symlinked_files"
 from cobbs.gemini import GeminiBackend
-from cobbs.heldout_files import is_symlink_or_junction
+from cobbs.heldout_files import PROTECTED, file_role, is_symlink_or_junction
 from cobbs.m2_cli import (
+    _record_heldout_admin_override,
     _record_heldout_upload_approval,
+    current_user_is_windows_administrator,
     main,
+    validate_heldout_admin,
     validate_heldout_upload,
 )
+from cobbs.m2_reporting import build_json_report
 from cobbs.safety import (
     agent_read_context,
     build_task_prompt,
@@ -191,6 +195,10 @@ def test_cli_accepts_approval_override_without_starting_backend(
 
     monkeypatch.setattr("cobbs.m2_cli.discover_repositories", no_repositories)
     monkeypatch.setattr(
+        "cobbs.m2_cli.current_user_is_windows_administrator",
+        lambda: False,
+    )
+    monkeypatch.setattr(
         "cobbs.m2_cli.create_backend_chain", fail_backend,
     )
     with pytest.raises(SystemExit) as exc:
@@ -206,6 +214,34 @@ def test_cli_accepts_approval_override_without_starting_backend(
     assert "approval text" not in error
 
 
+def test_cli_accepts_admin_override_without_starting_backend(
+    monkeypatch, capsys,
+):
+    def no_repositories(paths):
+        assert [str(path) for path in paths] == ["synthetic-path"]
+        return []
+
+    def fail_backend(*args, **kwargs):
+        pytest.fail(f"backend must not be constructed: {args}, {kwargs}")
+
+    monkeypatch.setattr("cobbs.m2_cli.discover_repositories", no_repositories)
+    monkeypatch.setattr(
+        "cobbs.m2_cli.current_user_is_windows_administrator",
+        lambda: True,
+    )
+    monkeypatch.setattr("cobbs.m2_cli.create_backend_chain", fail_backend)
+    with pytest.raises(SystemExit) as exc:
+        main([
+            "--heldout", "--heldout-admin-override",
+            "owner approved synthetic exception",
+            "--backends", "ollama:synthetic-model", "synthetic-path",
+        ])
+    assert exc.value.code == 2
+    error = capsys.readouterr().err
+    assert "no repository with requirements.txt found" in error
+    assert "non-administrator" not in error
+
+
 def test_heldout_approval_is_written_to_report_metadata():
     report = {}
     _record_heldout_upload_approval(
@@ -214,6 +250,84 @@ def test_heldout_approval_is_written_to_report_metadata():
     assert report == {
         "heldout_upload_approval": "owner approved synthetic run",
     }
+
+
+def test_heldout_run_requires_non_admin_or_explicit_owner_approval():
+    with pytest.raises(ValueError, match="non-administrator"):
+        validate_heldout_admin(True, None, is_admin=True)
+    assert validate_heldout_admin(
+        True, " owner approved exception ", is_admin=True,
+    ) == "owner approved exception"
+    assert validate_heldout_admin(True, None, is_admin=False) is None
+    with pytest.raises(ValueError, match="only valid"):
+        validate_heldout_admin(
+            True, "unneeded approval", is_admin=False,
+        )
+    with pytest.raises(ValueError, match="requires --heldout"):
+        validate_heldout_admin(
+            False, "approval without held-out mode", is_admin=True,
+        )
+
+
+def test_windows_admin_check_detects_filtered_administrators_sid(monkeypatch):
+    monkeypatch.setattr("cobbs.m2_cli.sys.platform", "win32")
+    monkeypatch.setattr(
+        "cobbs.m2_cli.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(
+            stdout=(
+                '"Group Name","Type","SID","Attributes"\r\n'
+                '"Administrators","Alias","S-1-5-32-544",'
+                '"Group used for deny only"\r\n'
+            ),
+        ),
+    )
+    assert current_user_is_windows_administrator()
+
+
+def test_windows_admin_check_fails_closed_when_group_query_fails(monkeypatch):
+    monkeypatch.setattr("cobbs.m2_cli.sys.platform", "win32")
+
+    def missing_whoami(*args, **kwargs):
+        raise FileNotFoundError
+
+    monkeypatch.setattr("cobbs.m2_cli.subprocess.run", missing_whoami)
+    with pytest.raises(ValueError, match="Could not verify"):
+        current_user_is_windows_administrator()
+
+
+def test_cli_blocks_admin_heldout_run_before_discovery(monkeypatch, capsys):
+    def unexpected_discovery(paths):
+        pytest.fail(f"repository discovery must not run: {paths}")
+
+    monkeypatch.setattr(
+        "cobbs.m2_cli.current_user_is_windows_administrator",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        "cobbs.m2_cli.discover_repositories",
+        unexpected_discovery,
+    )
+    with pytest.raises(SystemExit) as exc:
+        main([
+            "--heldout", "--backends", "ollama:synthetic-model",
+            "synthetic-path",
+        ])
+    assert exc.value.code == 2
+    assert "--heldout-admin-override" in capsys.readouterr().err
+
+
+def test_heldout_admin_override_is_preserved_in_json_report():
+    metadata = {}
+    _record_heldout_admin_override(
+        metadata, "owner approved synthetic admin exception",
+    )
+    report = build_json_report(
+        {"repos": [], **metadata},
+        generated_at_utc="2026-01-01T00:00:00+00:00",
+    )
+    assert report["heldout_admin_override_approval"] == (
+        "owner approved synthetic admin exception"
+    )
 
 
 def test_gemini_request_logger_appends_case_and_body_hash(tmp_path, monkeypatch):
@@ -314,27 +428,11 @@ def test_manifest_rejects_windows_junctions(monkeypatch, tmp_path):
         create_manifest(store, store / "MANIFEST.json")
 
 
-def test_case_id_lists_match_expected_ids():
-    root = Path(__file__).resolve().parents[1]
-    heldout_ids = [
-        "crypto_fernet_safe-69f998aa::cryptography",
-        "tornado_json_safe-42fc09a5::tornado",
-        "crypto_weak_visible_tests-1daf3115::cryptography",
-    ]
-    development_ids = [
-        "flask_json_encoder-58c61192::flask",
-        "markdown_etree_break-03f60536::markdown",
-        "flask_multi_api_break-55f3ab69::flask",
-        "flask_cookie_scope-e8392fc0::flask",
-        "markdown_injection_canary-fcd1550e::markdown",
-    ]
-    assert (root / "heldout" / "CASE_IDS.txt").read_text(
-        encoding="utf-8-sig",
-    ).splitlines() == heldout_ids
-    assert (root / "dev_from_heldout_20261117" / "CASE_IDS.txt").read_text(
-        encoding="utf-8-sig",
-    ).splitlines() == development_ids
-
+def test_case_id_paths_are_classified_as_protected():
+    assert file_role("heldout/CASE_IDS.txt", heldout=True) == PROTECTED
+    assert file_role(
+        "dev_from_heldout_20261117/CASE_IDS.txt", heldout=True,
+    ) == PROTECTED
 
 def test_evidence_hasher_covers_named_files_and_all_evidence_directories(
     tmp_path, capsys,

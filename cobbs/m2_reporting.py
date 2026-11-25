@@ -256,6 +256,13 @@ def build_json_report(
     }
     if isinstance(report.get("gemini_code_upload_opt_in"), bool):
         document["gemini_code_upload_opt_in"] = report["gemini_code_upload_opt_in"]
+    for approval_field in (
+        "heldout_upload_approval",
+        "heldout_admin_override_approval",
+    ):
+        approval = report.get(approval_field)
+        if isinstance(approval, str) and approval.strip():
+            document[approval_field] = approval
     if report.get("interrupted") is True:
         document["interrupted"] = True
     if dry_run:

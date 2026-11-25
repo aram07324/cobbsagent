@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from .cache import BackendChain, CachedBackend
+from .heldout_files import is_protected_case_path
 from .safety import safe_path
 from .sandbox import (
     configured_test_sandbox, hardened_docker_enabled, install, make_sandbox,
@@ -26,6 +27,15 @@ class StagedTestResult:
     passed: bool
     log: str
     staged_test_tampered: bool = False
+
+
+def _assert_no_protected_case_artifacts(work: Path) -> None:
+    """Fail closed if protected evaluation artifacts reached a scoring sandbox."""
+    for candidate in work.rglob("*"):
+        if is_protected_case_path(candidate.relative_to(work)):
+            raise RuntimeError(
+                "Protected evaluation artifact reached the scoring sandbox."
+            )
 
 
 def _package_key(name: str) -> str:
@@ -70,7 +80,7 @@ def _load_scoring_metadata(original: Path) -> dict[str, Any] | None:
     if not expected_file.is_file():
         return None
     try:
-        expected = json.loads(expected_file.read_text(encoding="utf-8"))
+        expected = json.loads(expected_file.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError) as exc:
         raise RuntimeError(f"Could not load evaluation metadata: {exc}") from exc
     if not isinstance(expected, dict):
@@ -121,6 +131,7 @@ def _scoring_metadata_for_package(
 def _run_test_file(work: Path, source: Path) -> StagedTestResult:
     tmp, hidden_work, py = make_sandbox(work)
     try:
+        _assert_no_protected_case_artifacts(hidden_work)
         try:
             with configured_test_sandbox("venv"):
                 installed, install_log = install(py, hidden_work)

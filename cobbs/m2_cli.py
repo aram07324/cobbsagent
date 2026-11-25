@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import json
 import os
 import signal
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -99,6 +102,70 @@ def _record_heldout_upload_approval(
         metadata["heldout_upload_approval"] = approval
 
 
+def current_user_is_windows_administrator() -> bool:
+    """Check Administrators-group membership, including filtered UAC tokens."""
+    if sys.platform != "win32":
+        raise ValueError(
+            "Held-out runs require Windows so administrator membership can be verified."
+        )
+    try:
+        result = subprocess.run(
+            ["whoami.exe", "/groups", "/fo", "csv"],
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError(
+            f"Could not verify Windows Administrators-group membership: {exc}"
+        ) from exc
+    try:
+        rows = csv.reader(io.StringIO(result.stdout))
+        return any(
+            cell.strip() == "S-1-5-32-544"
+            for row in rows
+            for cell in row
+        )
+    except csv.Error as exc:
+        raise ValueError(
+            "Could not parse Windows group membership; refusing held-out run."
+        ) from exc
+
+
+def validate_heldout_admin(
+    heldout: bool, approval_text: str | None, *, is_admin: bool | None = None,
+) -> str | None:
+    """Require a non-admin Windows account unless an owner override is recorded."""
+    approval = (approval_text or "").strip()
+    if not heldout:
+        if approval:
+            raise ValueError("--heldout-admin-override requires --heldout.")
+        return None
+    if is_admin is None:
+        is_admin = current_user_is_windows_administrator()
+    if is_admin and not approval:
+        raise ValueError(
+            "Held-out runs must use a non-administrator Windows account. "
+            "For an approved exception, pass owner approval text with "
+            "--heldout-admin-override."
+        )
+    if approval and not is_admin:
+        raise ValueError(
+            "--heldout-admin-override is only valid when the current user "
+            "belongs to the Windows Administrators group."
+        )
+    return approval or None
+
+
+def _record_heldout_admin_override(
+    metadata: dict[str, Any], approval: str | None,
+) -> None:
+    if approval:
+        metadata["heldout_admin_override_approval"] = approval
+
+
 def main(argv: list[str] | None = None) -> int:
     """Parse CLI options and process each selected repository."""
     _configure_console_interrupts()
@@ -174,6 +241,13 @@ def main(argv: list[str] | None = None) -> int:
         help="owner approval text required to permit Gemini upload in a held-out run",
     )
     parser.add_argument(
+        "--heldout-admin-override",
+        help=(
+            "owner approval text to permit a held-out run from an "
+            "Administrators-group account; recorded in the report"
+        ),
+    )
+    parser.add_argument(
         "--log-model-requests", action="store_true",
         help="append complete Gemini request bodies to the protected request-log directory",
     )
@@ -228,6 +302,12 @@ def main(argv: list[str] | None = None) -> int:
         heldout_upload_approval = validate_heldout_upload(
             args.heldout, effective_upload_opt_in,
             args.heldout_upload_approval, uses_gemini=uses_gemini,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    try:
+        heldout_admin_override_approval = validate_heldout_admin(
+            args.heldout, args.heldout_admin_override,
         )
     except ValueError as exc:
         parser.error(str(exc))
@@ -462,6 +542,9 @@ def main(argv: list[str] | None = None) -> int:
             "audit_source": args.audit_source,
         }
         _record_heldout_upload_approval(checkpoint, heldout_upload_approval)
+        _record_heldout_admin_override(
+            checkpoint, heldout_admin_override_approval,
+        )
         if budget_stopped:
             checkpoint["not_run_cases"] = current.get("not_run_cases", [])
         if interrupted:
@@ -488,6 +571,7 @@ def main(argv: list[str] | None = None) -> int:
         "audit_source": args.audit_source,
     }
     _record_heldout_upload_approval(report, heldout_upload_approval)
+    _record_heldout_admin_override(report, heldout_admin_override_approval)
     if uses_gemini:
         report["gemini_code_upload_opt_in"] = (
             args.allow_code_upload and not args.cache_only

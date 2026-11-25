@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Iterator
 
 from .docker_runner import DockerRunResult, run_docker_tests
+from .heldout_files import ignore_protected_case_artifacts
 from .progress import log_phase
 
 VENV_CREATE_TIMEOUT = 1800
@@ -134,7 +135,7 @@ def make_sandbox(
             ignored_names.update(
                 name for name in names if name.casefold() == "expected.json"
             )
-        return ignored_names
+        return ignored_names | ignore_protected_case_artifacts(directory, names)
 
     shutil.copytree(
         repo, work, ignore=ignored,

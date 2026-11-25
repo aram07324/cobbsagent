@@ -12,7 +12,7 @@ from agent import AgentState, safe_path, write_file
 def test_safe_path_rejects_parent_escape(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
-    with pytest.raises(ValueError, match="escapes sandbox"):
+    with pytest.raises(ValueError, match="path traversal is not allowed"):
         safe_path(repo, "../x")
 
 

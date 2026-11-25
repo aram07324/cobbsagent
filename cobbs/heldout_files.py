@@ -17,7 +17,6 @@ _PROTECTED_PARTS = {
     "heldout_store",
     "hidden_tests",
     "labels",
-    "manifest",
     "request_logs",
 }
 
@@ -45,6 +44,30 @@ def is_test_file(path: str) -> bool:
         or name.endswith(("_test.py", "_tests.py"))
     )
 
+def is_protected_case_path(path: str | Path) -> bool:
+    """Return whether a case-copy path contains protected evaluation artifacts."""
+    parts = str(path).replace("\\", "/").split("/")
+    return any(
+        part.casefold() in {
+            "hidden_tests", "labels", "expected.json",
+            "heldout_store", "heldout_logs",
+        }
+        or part.casefold() in {"manifest.json", "manifest.sha256"}
+        or part.casefold().startswith("manifest.")
+        or part.casefold().endswith(".sha256")
+        for part in parts
+    )
+
+
+def ignore_protected_case_artifacts(
+    directory: str, names: list[str],
+) -> set[str]:
+    """Ignore protected files and directories during recursive case copies."""
+    return {
+        name for name in names
+        if is_protected_case_path(Path(directory) / name)
+    }
+
 
 def file_role(path: str, *, heldout: bool) -> str:
     """Classify a manifest path; files without an explicit source role are protected."""
@@ -57,7 +80,9 @@ def file_role(path: str, *, heldout: bool) -> str:
     if (
         parts & _PROTECTED_PARTS
         or name == "expected.json"
-        or "manifest" in name
+        or name in {"manifest.json", "manifest.sha256"}
+        or name.startswith("manifest.")
+        or name.endswith(".sha256")
         or name.endswith((".sha256", ".sha256.json"))
         or (heldout and is_test_file(normalized))
     ):

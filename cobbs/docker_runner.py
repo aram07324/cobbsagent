@@ -186,7 +186,12 @@ def build_test_command(
         "--entrypoint", "python", image, "-c",
         (
             "import os,shutil,subprocess,sys;"
-            "shutil.copytree('/input','/work',dirs_exist_ok=True,symlinks=True);"
+            "shutil.copytree('/input','/work',dirs_exist_ok=True,symlinks=True,"
+            "ignore=lambda d,n:{x for x in n if "
+            "x.casefold() in ('hidden_tests','labels','expected.json',"
+            "'heldout_store','heldout_logs','manifest.json','manifest.sha256') or "
+            "x.casefold().startswith('manifest.') or "
+            "x.casefold().endswith('.sha256')});"
             "os.chdir('/work');"
             "env=os.environ.copy();env['PYTHONPATH']='/packages';"
             "raise SystemExit(subprocess.run([sys.executable,'-m','pytest','-q',"

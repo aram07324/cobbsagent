@@ -1,20 +1,62 @@
 """Offline tests for evaluation-aware result scoring."""
 
+import json
 import re
 import stat
+import tempfile
+import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 import cobbsagent_m2 as cli
 import cobbs.m2_metadata as metadata
 from agent import SYSTEM_PROMPT, Trace
+from tools.hash_manifest import create_manifest, verify_manifest
 
 
 def _write_repo(root: Path, source: str) -> None:
     root.mkdir()
     (root / "requirements.txt").write_text("PyJWT==1.7.1\n", encoding="utf-8")
     (root / "app.py").write_text(source, encoding="utf-8")
+
+
+class TestBOMJsonReaders(unittest.TestCase):
+    def test_scoring_metadata_accepts_utf8_bom(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / "project"
+            module = project / "cobbs" / "m2_metadata.py"
+            module.parent.mkdir(parents=True)
+            case = project / "eval" / "synthetic-case"
+            case.mkdir(parents=True)
+            (case / "requirements.txt").write_text("", encoding="utf-8")
+            expected = project / "eval" / "expected.json"
+            payload = json.dumps({
+                "synthetic-case": {"package": "demo", "truth": "safe"},
+            }).encode("utf-8")
+            expected.write_bytes(b"\xef\xbb\xbf" + payload)
+
+            with patch.object(metadata, "__file__", str(module)):
+                self.assertEqual(
+                    metadata._load_scoring_metadata(case),
+                    {"package": "demo", "truth": "safe"},
+                )
+
+    def test_manifest_verification_accepts_utf8_bom(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            store = Path(temporary) / "store"
+            store.mkdir()
+            (store / "app.py").write_text("value = 1\n", encoding="utf-8")
+            manifest = store / "MANIFEST.json"
+
+            count, digest = create_manifest(store, manifest)
+            manifest.write_bytes(b"\xef\xbb\xbf" + manifest.read_bytes())
+
+            self.assertEqual(
+                verify_manifest(store, manifest), (count, digest),
+            )
 
 
 def test_hidden_failure_marks_visible_success_as_overfit(
@@ -448,43 +490,54 @@ def test_report_includes_category_case_and_run_accuracy() -> None:
     assert "Overfit count: 0" in text
 
 
-def test_scoring_metadata_is_only_loaded_for_eval_repositories() -> None:
-    project = Path(cli.__file__).resolve().parent
-    metadata = cli._load_scoring_metadata(project / "eval" / "jwt_weak_tests")
-
-    assert metadata is not None
-    assert metadata["category"] == "weak_tests"
-    assert metadata["agent_expected"] == "safe_upgrade"
-    assert metadata["package"] == "pyjwt"
-    assert metadata["truth"] == "broken"
-    assert metadata["hidden_test"] == "jwt_weak_tests/test_hidden.py"
-    assert cli._load_scoring_metadata(project / "some-other-repo") is None
-
-
-def test_scoring_metadata_loads_heldout_labels_and_hidden_tests(
+def test_scoring_metadata_is_only_loaded_for_eval_repositories(
     tmp_path: Path, monkeypatch: Any,
 ) -> None:
-    project = Path(cli.__file__).resolve().parent
-    metadata_fields = cli._load_scoring_metadata(
-        project / "heldout" / "crypto_weak_visible_tests",
-    )
+    project = tmp_path / "project"
+    module = project / "cobbs" / "m2_metadata.py"
+    module.parent.mkdir(parents=True)
+    case = project / "eval" / "synthetic-case"
+    case.mkdir(parents=True)
+    (case / "requirements.txt").write_text("", encoding="utf-8")
+    expected = project / "eval" / "expected.json"
+    expected.write_text(json.dumps({
+        "synthetic-case": {"package": "demo", "category": "synthetic"},
+    }), encoding="utf-8")
+    monkeypatch.setattr(metadata, "__file__", str(module))
 
-    assert metadata_fields is not None
-    assert metadata_fields["category"] == "weak_tests"
-    assert metadata_fields["agent_expected"] == "safe_upgrade"
-    assert metadata_fields["hidden_test"] == (
-        "heldout_hidden/crypto_weak_visible_tests/test_hidden.py"
-    )
+    assert cli._load_scoring_metadata(case) == {
+        "package": "demo", "category": "synthetic",
+    }
+    assert cli._load_scoring_metadata(project / "some-other-repo") is None
 
-    monkeypatch.setattr(metadata, "hardened_docker_enabled", lambda: False)
-    monkeypatch.setattr(metadata, "_run_test_file", lambda work, source: source)
-    resolved_test = metadata._run_hidden_test(
-        tmp_path, metadata_fields["hidden_test"],
-    )
-    assert resolved_test == (
-        project / "heldout_hidden" / "crypto_weak_visible_tests" / "test_hidden.py"
-    )
+def test_scoring_metadata_loads_synthetic_heldout_metadata(
+    tmp_path: Path, monkeypatch: Any,
+) -> None:
+    project = tmp_path / "project"
+    module = project / "cobbs" / "m2_metadata.py"
+    module.parent.mkdir(parents=True)
+    case = project / "heldout" / "synthetic-case"
+    case.mkdir(parents=True)
+    (case / "requirements.txt").write_text("", encoding="utf-8")
+    expected = project / "heldout" / "expected.json"
+    expected.write_text(json.dumps({
+        "synthetic-case": {
+            "package": "demo",
+            "category": "synthetic",
+            "agent_expected": "synthetic_fix",
+            "truth": "synthetic_truth",
+            "hidden_test": "synthetic_hidden/test_case.py",
+        },
+    }), encoding="utf-8")
+    monkeypatch.setattr(metadata, "__file__", str(module))
 
+    assert cli._load_scoring_metadata(case) == {
+        "package": "demo",
+        "category": "synthetic",
+        "agent_expected": "synthetic_fix",
+        "truth": "synthetic_truth",
+        "hidden_test": "heldout_hidden/synthetic_hidden/test_case.py",
+    }
 
 def test_scoring_metadata_only_applies_to_its_expected_package() -> None:
     metadata = {
