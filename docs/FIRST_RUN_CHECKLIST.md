@@ -49,8 +49,11 @@ approval:
 - [ ] Backend and whether `gemini_code_upload_opt_in` is on:
 - [ ] Statement of what is approved:
 - [ ] Signature:
-- [ ] prepare_run_inputs.ps1 SHA256:
+- [ ] New prepare_run_inputs.ps1 SHA256:
+- [ ] Case, inputs, visible_tests, and requirements-root reparse check output:
+- [ ] Every `WOULD REFUSE` line and my decision on each:
 - [ ] Staging root ACL output:
+- [ ] Cleanup procedure for a locked rehearsal run (who cleans up, how):
 - [ ] Dry-run output:
 
 No approval is implied by this checklist or by any prepared command.

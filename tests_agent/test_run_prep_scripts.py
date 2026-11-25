@@ -102,6 +102,45 @@ def test_real_run_locks_and_asserts_file_manifest_acl():
     assert "IsInherited" in script
 
 
+def test_preflight_runs_before_real_writes_and_checks_source_roots(tmp_path):
+    script = PREP_SCRIPT.read_text(encoding="utf-8")
+    preflight = script.index("$preflightViolations = New-Object")
+    preflight_result = script.index("if ($preflightViolations.Count -gt 0)")
+    dry_run_branch = script.index("\nif ($DryRun) {\n    foreach ($caseDirectory")
+    first_real_write = script.index("New-Item -ItemType Directory -Path $StagingRoot")
+
+    assert preflight < preflight_result < dry_run_branch < first_real_write
+    assert "Test-PreflightReparsePoint $preflightViolations $caseDirectory.FullName" in script
+    assert "Test-PreflightReparsePoint $preflightViolations $source" in script
+    assert "Test-PreflightReparsePoint $preflightViolations $requirements" in script
+
+    synthetic_case = tmp_path / "synthetic-case"
+    (synthetic_case / "inputs").mkdir(parents=True)
+    (synthetic_case / "visible_tests").mkdir()
+    (synthetic_case / "requirements.txt").write_text("", encoding="utf-8")
+    assert sorted(path.name for path in synthetic_case.iterdir()) == [
+        "inputs", "requirements.txt", "visible_tests",
+    ]
+
+
+def test_acl_rights_use_required_and_allowed_bitmasks():
+    script = PREP_SCRIPT.read_text(encoding="utf-8")
+    assert "$actualRights -band $requiredRights" in script
+    assert "$actualRights -band $allowedRights" in script
+    assert "$rule.FileSystemRights -ne" not in script
+    assert "FileSystemRights]::Synchronize" in script
+
+
+def test_acl_failure_reports_incomplete_run_paths():
+    script = PREP_SCRIPT.read_text(encoding="utf-8")
+    assert "try {" in script
+    assert "catch {" in script
+    assert '[Console]::Error.WriteLine("Run folder: $runRoot")' in script
+    assert '[Console]::Error.WriteLine("Manifest: $manifestPath")' in script
+    assert "Run left locked and incomplete; do not rerun until cleaned up" in script
+    assert "throw\n}" in script
+
+
 def test_refusal_to_overwrite_existing_run(tmp_path, monkeypatch):
     script = PREP_SCRIPT.read_text(encoding="utf-8")
     assert "Refusing to overwrite existing run folder" in script
