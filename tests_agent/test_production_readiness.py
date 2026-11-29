@@ -2,10 +2,12 @@
 
 import io
 import json
+import re
 import signal
 import sys
 import subprocess
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +69,9 @@ def test_docker_pipeline_disables_hidden_test_host_execution(
     temp.mkdir()
     work = temp / "work"
     work.mkdir()
+    (work / "requirements.txt").write_text("sample==1\n", encoding="utf-8")
+    export_root = tmp_path / "patched-output"
+    export_root.mkdir()
     observed: dict[str, Any] = {}
 
     monkeypatch.setattr(m2_pipeline, "hardened_docker_enabled", lambda: True)
@@ -80,20 +85,261 @@ def test_docker_pipeline_disables_hidden_test_host_execution(
     monkeypatch.setattr(m2_pipeline, "run_tests", lambda _py, _work: (True, "passed"))
     monkeypatch.setattr(m2_pipeline, "audit_result", lambda _py, _work: ([], True))
     monkeypatch.setattr(m2_pipeline, "docker_run_reports", lambda: [])
-    monkeypatch.setattr(
-        m2_pipeline, "process_findings",
-        lambda *args: observed.update(skip_hidden_tests=args[-1]),
-    )
+
+    def fake_process_findings(*args: Any) -> None:
+        observed["skip_hidden_tests"] = args[-1]
+        (args[4] / "requirements.txt").write_text(
+            "sample==2\n", encoding="utf-8",
+        )
+
+    monkeypatch.setattr(m2_pipeline, "process_findings", fake_process_findings)
 
     report = m2_pipeline.run_repository(
         original, object(), scoring_metadata={"hidden_test": "case/test_hidden.py"},
+        patched_output_dir=export_root / original.name,
     )
 
     assert observed["skip_hidden_tests"] is True
+    assert (export_root / original.name / "requirements.txt").read_text(
+        encoding="utf-8"
+    ) == "sample==2\n"
+    assert not temp.exists()
     assert report["test_execution"] == {
         "visible_tests": "docker", "hidden_tests": "disabled",
         "extra_tests": "disabled", "dependency_install": "docker", "audit": "host",
     }
+
+
+def test_patched_export_root_is_new_and_disjoint(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    output_parent = tmp_path / "run_prep"
+    output_parent.mkdir()
+    report = tmp_path / "report.json"
+    output_root = output_parent / "patched"
+
+    created = m2_pipeline.prepare_patched_output_root(
+        output_root, [source], ["case"], [report],
+    )
+
+    assert created == output_root
+    assert created.is_dir()
+    with pytest.raises(FileExistsError, match="already exists"):
+        m2_pipeline.prepare_patched_output_root(
+            output_root, [source], ["case"], [report],
+        )
+    (source / "run_prep").mkdir()
+    with pytest.raises(ValueError, match="overlaps input"):
+        m2_pipeline.prepare_patched_output_root(
+            source / "run_prep" / "patched", [source], ["case"], [report],
+        )
+    with pytest.raises(ValueError, match="protected"):
+        m2_pipeline.prepare_patched_output_root(
+            output_parent / "hidden_tests", [source], ["case"], [report],
+        )
+
+
+def test_patched_export_refuses_reparse_points_and_existing_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "requirements.txt").write_text("sample==1\n", encoding="utf-8")
+    output_root = tmp_path / "patched"
+    output_root.mkdir()
+    destination = output_root / "case"
+
+    m2_pipeline.export_patched_repository(source, destination)
+    with pytest.raises(RuntimeError, match="Refusing to overwrite"):
+        m2_pipeline.export_patched_repository(source, destination)
+    assert (destination / "requirements.txt").read_text(encoding="utf-8") == "sample==1\n"
+
+    linked_source = source / "linked.txt"
+    linked_source.write_text("synthetic", encoding="utf-8")
+    monkeypatch.setattr(
+        m2_pipeline,
+        "is_symlink_or_junction",
+        lambda path: path == linked_source,
+    )
+    with pytest.raises(RuntimeError, match="reparse point"):
+        m2_pipeline.export_patched_repository(
+            source, output_root / "linked-case",
+        )
+    assert not (output_root / "linked-case").exists()
+
+
+def test_cli_exports_heldout_repository_to_new_case_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_root = tmp_path / "run_20261126"
+    run_root.mkdir()
+    repository = run_root / "source-case"
+    repository.mkdir()
+    (repository / "requirements.txt").write_text(
+        "sample==1\n", encoding="utf-8",
+    )
+    run_prep = tmp_path / "run_prep"
+    run_prep.mkdir()
+    export_root = run_prep / "patched_20261126"
+    report_path = run_prep / "agent-report.json"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        m2_cli, "discover_repositories", lambda _paths: [repository],
+    )
+
+    class FakeBackend:
+        requests_today = 0
+        total_requests = 0
+
+    monkeypatch.setattr(
+        m2_cli, "create_backend_chain", lambda *args, **kwargs: FakeBackend(),
+    )
+    monkeypatch.setattr(
+        m2_cli, "current_user_is_windows_administrator", lambda: False,
+    )
+    monkeypatch.setattr(m2_cli, "_backend_requests_today", lambda _backend: 0)
+    monkeypatch.setattr(m2_cli, "save_resume_checkpoint", lambda _report: None)
+    monkeypatch.setattr(
+        m2_cli, "save_json_report",
+        lambda _report, path: path.write_text("{}", encoding="utf-8"),
+    )
+    monkeypatch.setattr(
+        m2_cli, "save_html_report",
+        lambda _report, path: path.write_text("<html></html>", encoding="utf-8"),
+    )
+    monkeypatch.setattr(m2_cli, "report_exit_code", lambda *_args: 0)
+    monkeypatch.setattr(
+        m2_cli, "agent_read_context", lambda *args, **kwargs: nullcontext(),
+    )
+    monkeypatch.setattr(
+        m2_cli, "configured_test_sandbox",
+        lambda *args, **kwargs: nullcontext(),
+    )
+
+    def fake_run_repository(
+        original: Path, _backend: Any, _runs: int, **kwargs: Any,
+    ) -> dict[str, Any]:
+        output = kwargs["patched_output_dir"]
+        output.mkdir()
+        (output / "requirements.txt").write_text(
+            "sample==2\n", encoding="utf-8",
+        )
+        return {"repo": str(original), "attempts": []}
+
+    monkeypatch.setattr(m2_cli, "run_repository", fake_run_repository)
+
+    result = m2_cli.main([
+        "--heldout", "--no-cache", "--backends", "ollama:fake",
+        "--format", "json", "--output", str(report_path),
+        "--patched-output-dir", str(export_root), str(run_root),
+    ])
+
+    assert result == 0
+    assert (export_root / repository.name / "requirements.txt").read_text(
+        encoding="utf-8"
+    ) == "sample==2\n"
+    assert report_path.is_file()
+    assert report_path.with_suffix(".html").is_file()
+
+
+@pytest.mark.parametrize("audit_source", ["pip-audit", "osv", "compare"])
+def test_heldout_rejects_non_current_audit_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    audit_source: str,
+) -> None:
+    monkeypatch.setattr(
+        m2_cli, "discover_repositories",
+        lambda _paths: pytest.fail("repository work started before rejection"),
+    )
+
+    with pytest.raises(SystemExit) as error:
+        m2_cli.main([
+            "--heldout", "--audit-source", audit_source, str(tmp_path),
+        ])
+
+    assert error.value.code == 2
+    assert (
+        "heldout runs only support --audit-source current"
+        in capsys.readouterr().err
+    )
+
+
+def test_heldout_current_audit_source_reaches_repository_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class RepositoryWorkReached(Exception):
+        pass
+
+    def stop_at_repository_discovery(_paths: list[Path]) -> list[Path]:
+        raise RepositoryWorkReached
+
+    monkeypatch.setattr(
+        m2_cli, "discover_repositories", stop_at_repository_discovery,
+    )
+    monkeypatch.setattr(
+        m2_cli, "current_user_is_windows_administrator", lambda: False,
+    )
+
+    with pytest.raises(RepositoryWorkReached):
+        m2_cli.main([
+            "--heldout", "--audit-source", "current",
+            "--no-cache", "--backends", "ollama:fake", str(tmp_path),
+        ])
+
+
+def test_cli_rejects_patched_export_without_heldout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repository = tmp_path / "source-case"
+    repository.mkdir()
+    (repository / "requirements.txt").write_text(
+        "sample==1\n", encoding="utf-8",
+    )
+    output_root = tmp_path / "patched"
+    monkeypatch.setattr(
+        m2_cli, "discover_repositories", lambda _paths: [repository],
+    )
+    monkeypatch.setattr(
+        m2_cli, "current_user_is_windows_administrator", lambda: False,
+    )
+
+    with pytest.raises(SystemExit) as error:
+        m2_cli.main([
+            "--no-cache", "--backends", "ollama:fake",
+            "--patched-output-dir", str(output_root), str(repository),
+        ])
+
+    assert error.value.code == 2
+    assert not output_root.exists()
+
+
+def test_cli_rejects_patched_export_with_resume(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repository = tmp_path / "source-case"
+    repository.mkdir()
+    (repository / "requirements.txt").write_text(
+        "sample==1\n", encoding="utf-8",
+    )
+    run_prep = tmp_path / "run_prep"
+    run_prep.mkdir()
+    output_root = run_prep / "patched"
+    monkeypatch.setattr(
+        m2_cli, "discover_repositories", lambda _paths: [repository],
+    )
+    monkeypatch.setattr(
+        m2_cli, "current_user_is_windows_administrator", lambda: False,
+    )
+
+    with pytest.raises(SystemExit) as error:
+        m2_cli.main([
+            "--heldout", "--resume", "--no-cache", "--backends", "ollama:fake",
+            "--format", "json", "--output", str(run_prep / "report.json"),
+            "--patched-output-dir", str(output_root), str(repository),
+        ])
+
+    assert error.value.code == 2
+    assert not output_root.exists()
 
 
 @pytest.mark.parametrize(
@@ -238,3 +484,48 @@ def test_windows_ctrl_break_runs_python_cleanup(tmp_path: Path) -> None:
         if process.poll() is None:
             process.kill()
             process.wait(timeout=10)
+
+
+def test_score_run_v2_static_safety_guards() -> None:
+    script_path = (
+        Path(__file__).resolve().parents[1] / "tools" / "score_run_v2.ps1"
+    )
+    script = script_path.read_text(encoding="utf-8")
+    folded = script.casefold()
+
+    dry_run_exit = script.index("exit 0", script.index("if ($DryRun)"))
+    filesystem_writes = [
+        script.index("New-Item -ItemType Directory"),
+        script.index("[System.IO.File]::Copy"),
+        script.index("[System.IO.File]::Open"),
+    ]
+    assert "[switch]$DryRun" in script
+    assert dry_run_exit < min(filesystem_writes)
+    assert script.index("Test-Path -LiteralPath $hiddenTestRoot") > dry_run_exit
+    assert script.count("[System.IO.FileMode]::CreateNew") == 2
+    assert re.search(
+        r"\$resultsPath,\s*\[System\.IO\.FileMode\]::CreateNew", script,
+    )
+    assert re.search(
+        r"\$sidecarPath,\s*\[System\.IO\.FileMode\]::CreateNew", script,
+    )
+    assert "$resultsPath" in script and "$sidecarPath" in script
+    assert "Refusing existing result output path(s)" in script
+    assert "-ErrorAction SilentlyContinue" not in script
+
+    assert re.search(
+        r"\(\?i\)\(hidden_tests\|labels\|heldout_store\|manifest\)", script,
+    )
+    assert script.count("Test-UnsafePatchedOutputPath") >= 3
+    assert "reparsepoint" in folded
+    assert "$item.PSIsContainer -and -not $isReparsePoint" in script
+    assert "Refusing unsafe patched-output path(s)" in script
+    assert "$unsafePaths -join" in script
+    unsafe_refusal = script.index("Refusing unsafe patched-output path(s)")
+    assert unsafe_refusal < script.index("[System.IO.File]::Copy")
+    assert "$($exception.GetType().Name)" in script
+    assert "$($exception.Message)" in script
+
+    assert not re.search(
+        r"invoke-expression|start-process|invoke-webrequest", folded,
+    )

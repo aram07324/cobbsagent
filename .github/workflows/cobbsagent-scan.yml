@@ -1,0 +1,123 @@
+# No model calls or secrets are used by this dependency scan.
+# NOT PINNED: actions/checkout@v4, actions/setup-python@v5, actions/upload-artifact@v4; official SHAs were not verified.
+name: Cobbs dependency scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      path:
+        description: Repository directory or directory containing repositories
+        required: true
+        default: "."
+        type: string
+      fail_on:
+        description: Minimum advisory severity that fails the scan
+        required: true
+        default: any
+        type: choice
+        options:
+          - any
+          - none
+          - low
+          - medium
+          - high
+          - critical
+      compare:
+        description: Compare current, pip-audit, and OSV advisory sources
+        required: true
+        default: false
+        type: boolean
+  schedule:
+    - cron: "23 9 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cobbs-agent-scan-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SCAN_PATH: ${{ github.event_name == 'workflow_dispatch' && inputs.path || '.' }}
+      FAIL_ON: ${{ github.event_name == 'workflow_dispatch' && inputs.fail_on || 'any' }}
+      COMPARE: ${{ github.event_name == 'workflow_dispatch' && inputs.compare || false }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install advisory scanner
+        run: python -m pip install --disable-pip-version-check pip-audit
+      - name: Run dependency scan
+        run: |
+          set +e
+          if [[ "$COMPARE" == "true" ]]; then
+            python cobbsagent_m2.py --dry-run --format json --output scan.json --fail-on "$FAIL_ON" --audit-source compare -- "$SCAN_PATH"
+          else
+            python cobbsagent_m2.py --dry-run --format json --output scan.json --fail-on "$FAIL_ON" -- "$SCAN_PATH"
+          fi
+          scan_status=$?
+          set -e
+          echo "SCAN_EXIT_CODE=$scan_status" >> "$GITHUB_ENV"
+          case "$scan_status" in
+            0) exit 0 ;;
+            1|2|4) exit "$scan_status" ;;
+            3) echo "Exit code 3 is not expected in dry-run mode; treating it as failure." >&2; exit 1 ;;
+            *) echo "Unexpected scan exit code $scan_status; treating it as failure." >&2; exit 1 ;;
+          esac
+      - name: Generate HTML report
+        if: always()
+        run: |
+          test -f scan.json
+          python cobbsagent_dashboard.py --report scan.json --output scan.html
+      - name: Add scan summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import html
+          import json
+          import os
+          from pathlib import Path
+
+          report = json.loads(Path("scan.json").read_text(encoding="utf-8"))
+          cases = report.get("cases", [])
+
+          def cell(value):
+              text = str(value).replace("\\", "\\\\").replace("\r", " ").replace("\n", " ")
+              return html.escape(text, quote=False).replace("|", "\\|")
+
+          lines = [
+              "# Cobbs dependency scan",
+              "",
+              f"- Exit code: {cell(os.environ.get('SCAN_EXIT_CODE', 'unavailable'))}",
+              f"- Path: {cell(os.environ['SCAN_PATH'])}",
+              f"- Fail threshold: {cell(os.environ['FAIL_ON'])}",
+              f"- Advisory comparison: {cell(os.environ['COMPARE'])}",
+              f"- Cases: {len(cases)}",
+              "",
+              "| Repository | Package | Status | Advisories remaining |",
+              "| --- | --- | --- | --- |",
+          ]
+          for case in cases:
+              lines.append(
+                  f"| {cell(case.get('repo', ''))} | "
+                  f"{cell(case.get('package', ''))} | "
+                  f"{cell(case.get('status', ''))} | "
+                  f"{cell(', '.join(case.get('advisories_remaining') or []))} |"
+              )
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("\n".join(lines) + "\n")
+          PY
+      - name: Upload scan reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobbs-scan-reports
+          path: |
+            scan.json
+            scan.html
+          if-no-files-found: warn

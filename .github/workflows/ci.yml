@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install test dependency
+        run: python -m pip install pytest
+      - name: Run offline test suite
+        run: python -m pytest -q -p no:cacheprovider tests_agent
+      - name: Compile Python entry points
+        run: python -B -m py_compile cobbsagent.py cobbsagent_m2.py eval_harness.py agent.py demo.py build_publish.py
+      - name: Render dashboard from saved local data
+        run: python demo.py --dashboard-only --report report.json --traces traces --output /tmp/agentic-dashboard.html

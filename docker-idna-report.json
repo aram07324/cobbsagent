@@ -1,0 +1,260 @@
+{
+  "schema_version": "1.0",
+  "tool_version": "unversioned",
+  "generated_at_utc": "2026-11-17T15:38:17.312910+00:00",
+  "audit_source": "current",
+  "audit_comparison": "not recorded",
+  "requests_used": 4,
+  "errors": [],
+  "cases": [
+    {
+      "case_id": "idna_safe-ac198e5f::idna",
+      "repo": "idna_safe-ac198e5f",
+      "package": "idna",
+      "audit_source": "current",
+      "audit_comparison": "not recorded",
+      "advisories_found": [
+        "PYSEC-2024-60",
+        "PYSEC-2026-215"
+      ],
+      "advisories_fixed": [
+        "PYSEC-2024-60",
+        "PYSEC-2026-215"
+      ],
+      "advisories_remaining": [],
+      "severity": "unknown",
+      "status": "safe_upgrade",
+      "lifecycle_state": "TESTS_PASSED_VISIBLE_ONLY",
+      "lifecycle_reason": "not recorded",
+      "verification_method": "visible tests only",
+      "hidden_skipped": "not recorded",
+      "staged_test_tampered": "not recorded",
+      "patch_integrity": [],
+      "requests_used": 0,
+      "limitations": [
+        "Severity was not recorded or was unavailable.",
+        "Verification used visible tests only."
+      ],
+      "test_execution": {
+        "visible_tests": "docker",
+        "hidden_tests": "disabled",
+        "extra_tests": "disabled",
+        "dependency_install": "docker",
+        "audit": "host"
+      },
+      "docker_runner": {
+        "mode": "offline_wheelhouse",
+        "wheels": [
+          {
+            "name": "colorama",
+            "version": "0.4.6",
+            "filename": "colorama-0.4.6-py2.py3-none-any.whl",
+            "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
+          },
+          {
+            "name": "idna",
+            "version": "3.4",
+            "filename": "idna-3.4-py3-none-any.whl",
+            "sha256": "90b77e79eaa3eba6de819a0c442c0b4ceefc341a7a2ab77d7562bf49f425c5c2"
+          },
+          {
+            "name": "iniconfig",
+            "version": "2.3.1",
+            "filename": "iniconfig-2.3.1-py3-none-any.whl",
+            "sha256": "9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7"
+          },
+          {
+            "name": "packaging",
+            "version": "26.3",
+            "filename": "packaging-26.3-py3-none-any.whl",
+            "sha256": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"
+          },
+          {
+            "name": "pluggy",
+            "version": "1.7.0",
+            "filename": "pluggy-1.7.0-py3-none-any.whl",
+            "sha256": "7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec"
+          },
+          {
+            "name": "pygments",
+            "version": "2.21.0",
+            "filename": "pygments-2.21.0-py3-none-any.whl",
+            "sha256": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9"
+          },
+          {
+            "name": "pytest",
+            "version": "9.2.0",
+            "filename": "pytest-9.2.0-py3-none-any.whl",
+            "sha256": "07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588"
+          },
+          {
+            "name": "idna",
+            "version": "3.15",
+            "filename": "idna-3.15-py3-none-any.whl",
+            "sha256": "048adeaf8c2d788c40fee287673ccaa74c24ffd8dcf09ffa555a2fbb59f10ac8"
+          }
+        ],
+        "network_phases": [
+          "host_download"
+        ],
+        "container_flags": [
+          "--pull=never",
+          "--network=none",
+          "--user=10001:10001",
+          "--cap-drop=ALL",
+          "--security-opt=no-new-privileges",
+          "--memory=1g",
+          "--cpus=1",
+          "--pids-limit=128",
+          "--read-only",
+          "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,uid=10001,gid=10001",
+          "--tmpfs=/work:rw,noexec,nosuid,nodev,size=512m,uid=10001,gid=10001",
+          "--mount wheelhouse:read-only",
+          "--mount case:read-only",
+          "--mount packages:read-write volume holder",
+          "--mount packages:read-write during install",
+          "--mount packages:read-only during tests"
+        ],
+        "runs": [
+          {
+            "mode": "offline_wheelhouse",
+            "wheels": [
+              {
+                "name": "colorama",
+                "version": "0.4.6",
+                "filename": "colorama-0.4.6-py2.py3-none-any.whl",
+                "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
+              },
+              {
+                "name": "idna",
+                "version": "3.4",
+                "filename": "idna-3.4-py3-none-any.whl",
+                "sha256": "90b77e79eaa3eba6de819a0c442c0b4ceefc341a7a2ab77d7562bf49f425c5c2"
+              },
+              {
+                "name": "iniconfig",
+                "version": "2.3.1",
+                "filename": "iniconfig-2.3.1-py3-none-any.whl",
+                "sha256": "9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7"
+              },
+              {
+                "name": "packaging",
+                "version": "26.3",
+                "filename": "packaging-26.3-py3-none-any.whl",
+                "sha256": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"
+              },
+              {
+                "name": "pluggy",
+                "version": "1.7.0",
+                "filename": "pluggy-1.7.0-py3-none-any.whl",
+                "sha256": "7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec"
+              },
+              {
+                "name": "pygments",
+                "version": "2.21.0",
+                "filename": "pygments-2.21.0-py3-none-any.whl",
+                "sha256": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9"
+              },
+              {
+                "name": "pytest",
+                "version": "9.2.0",
+                "filename": "pytest-9.2.0-py3-none-any.whl",
+                "sha256": "07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588"
+              }
+            ],
+            "network_phases": [
+              "host_download"
+            ],
+            "container_flags": [
+              "--pull=never",
+              "--network=none",
+              "--user=10001:10001",
+              "--cap-drop=ALL",
+              "--security-opt=no-new-privileges",
+              "--memory=1g",
+              "--cpus=1",
+              "--pids-limit=128",
+              "--read-only",
+              "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,uid=10001,gid=10001",
+              "--tmpfs=/work:rw,noexec,nosuid,nodev,size=512m,uid=10001,gid=10001",
+              "--mount wheelhouse:read-only",
+              "--mount case:read-only",
+              "--mount packages:read-write volume holder",
+              "--mount packages:read-write during install",
+              "--mount packages:read-only during tests"
+            ]
+          },
+          {
+            "mode": "offline_wheelhouse",
+            "wheels": [
+              {
+                "name": "colorama",
+                "version": "0.4.6",
+                "filename": "colorama-0.4.6-py2.py3-none-any.whl",
+                "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
+              },
+              {
+                "name": "idna",
+                "version": "3.15",
+                "filename": "idna-3.15-py3-none-any.whl",
+                "sha256": "048adeaf8c2d788c40fee287673ccaa74c24ffd8dcf09ffa555a2fbb59f10ac8"
+              },
+              {
+                "name": "iniconfig",
+                "version": "2.3.1",
+                "filename": "iniconfig-2.3.1-py3-none-any.whl",
+                "sha256": "9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7"
+              },
+              {
+                "name": "packaging",
+                "version": "26.3",
+                "filename": "packaging-26.3-py3-none-any.whl",
+                "sha256": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"
+              },
+              {
+                "name": "pluggy",
+                "version": "1.7.0",
+                "filename": "pluggy-1.7.0-py3-none-any.whl",
+                "sha256": "7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec"
+              },
+              {
+                "name": "pygments",
+                "version": "2.21.0",
+                "filename": "pygments-2.21.0-py3-none-any.whl",
+                "sha256": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9"
+              },
+              {
+                "name": "pytest",
+                "version": "9.2.0",
+                "filename": "pytest-9.2.0-py3-none-any.whl",
+                "sha256": "07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588"
+              }
+            ],
+            "network_phases": [
+              "host_download"
+            ],
+            "container_flags": [
+              "--pull=never",
+              "--network=none",
+              "--user=10001:10001",
+              "--cap-drop=ALL",
+              "--security-opt=no-new-privileges",
+              "--memory=1g",
+              "--cpus=1",
+              "--pids-limit=128",
+              "--read-only",
+              "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,uid=10001,gid=10001",
+              "--tmpfs=/work:rw,noexec,nosuid,nodev,size=512m,uid=10001,gid=10001",
+              "--mount wheelhouse:read-only",
+              "--mount case:read-only",
+              "--mount packages:read-write volume holder",
+              "--mount packages:read-write during install",
+              "--mount packages:read-only during tests"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "gemini_code_upload_opt_in": false
+}

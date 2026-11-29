@@ -325,7 +325,7 @@ Get-ChildItem -LiteralPath $runRoot -Recurse -Force | ForEach-Object {
 $manifest = [ordered]@{
     schema_version = 1
     run = $runName
-    entries = @($entries)
+    entries = $entries.ToArray()
 }
 $manifestJson = $manifest | ConvertTo-Json -Depth 5
 [System.IO.File]::WriteAllText($manifestPath, $manifestJson + "`n", [System.Text.UTF8Encoding]::new($false))

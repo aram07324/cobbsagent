@@ -7,6 +7,7 @@ import csv
 import io
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -19,7 +20,7 @@ from .dry_run import plan_repository, print_plan
 from .audit_sources import compare_sources
 from .gemini import GeminiBackend
 from .m2_metadata import _load_scoring_metadata, _package_key, _repo_key, _backend_requests_today
-from .m2_pipeline import run_repository
+from .m2_pipeline import prepare_patched_output_root, run_repository
 from .m2_reporting import (
     report_exit_code, save_html_report, save_json_report, save_report,
     save_results_markdown, save_resume_checkpoint,
@@ -195,6 +196,10 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--patched-output-dir", type=Path,
+        help="export completed held-out repository trees into a new directory",
+    )
+    parser.add_argument(
         "--fail-on", choices=("low", "medium", "high", "critical", "any", "none"),
         default="any", help="minimum remaining-advisory severity for exit code 1",
     )
@@ -284,6 +289,8 @@ def main(argv: list[str] | None = None) -> int:
         help="pre-pulled Python image used by --sandbox docker",
     )
     args = parser.parse_args(argv)
+    if args.heldout and args.audit_source != "current":
+        parser.error("heldout runs only support --audit-source current")
     if args.runs < 1:
         parser.error("--runs must be at least 1")
     if args.max_requests < 0:
@@ -323,6 +330,43 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(str(exc))
     if not repositories:
         parser.error("no repository with requirements.txt found")
+
+    patched_output_root: Path | None = None
+    if args.patched_output_dir is not None:
+        if not args.heldout:
+            parser.error("--patched-output-dir requires --heldout")
+        if args.dry_run:
+            parser.error("--patched-output-dir cannot be used with --dry-run")
+        if args.resume:
+            parser.error("--patched-output-dir cannot be used with --resume")
+        if args.format != "json" or args.output is None:
+            parser.error(
+                "--patched-output-dir requires an explicit JSON --output path"
+            )
+        if len(args.paths) != 1:
+            parser.error("--patched-output-dir requires one date-named run directory")
+        run_root = args.paths[0].resolve()
+        run_date_match = re.fullmatch(r"run_(\d{8})", run_root.name)
+        if run_date_match is None:
+            parser.error(
+                "--patched-output-dir requires an input directory named run_YYYYMMDD"
+            )
+        expected_output_root = (
+            run_root.parent / "run_prep" / f"patched_{run_date_match.group(1)}"
+        )
+        if args.patched_output_dir.resolve() != expected_output_root.resolve():
+            parser.error(
+                f"--patched-output-dir must be {expected_output_root}"
+            )
+        try:
+            patched_output_root = prepare_patched_output_root(
+                args.patched_output_dir,
+                [*args.paths, *repositories],
+                [repository.name for repository in repositories],
+                [args.output, args.output.with_suffix(".html")],
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            parser.error(str(exc))
 
     if args.dry_run:
         dry_run_report: dict[str, Any] = {
@@ -451,6 +495,10 @@ def main(argv: list[str] | None = None) -> int:
             {"skip_hidden_tests": True}
             if args.skip_hidden_tests or args.heldout else {}
         )
+        export_options = (
+            {"patched_output_dir": patched_output_root / repository.name}
+            if patched_output_root is not None else {}
+        )
         comparison = None
         try:
             if args.audit_source == "compare":
@@ -465,12 +513,14 @@ def main(argv: list[str] | None = None) -> int:
                             resume_attempts=previous.get("attempts", []),
                             scoring_metadata=scoring_metadata,
                             **run_options,
+                            **export_options,
                         )
                     else:
                         current = run_repository(
                             repository, backend, args.runs,
                             resume_attempts=previous.get("attempts", []),
                             **run_options,
+                            **export_options,
                         )
         except RuntimeError as exc:
             print(f"Agent error for {repository}: {exc}", file=sys.stderr)

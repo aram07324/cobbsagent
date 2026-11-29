@@ -23,6 +23,10 @@ if ($account -ne 'heldout_owner') {
 if (-not (Test-Path -LiteralPath $PatchedOutputFolder -PathType Container)) {
     throw "Patched output folder does not exist: $PatchedOutputFolder"
 }
+$patchedRoot = Get-Item -LiteralPath $PatchedOutputFolder -Force
+if ($patchedRoot.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+    throw "Patched output folder is a reparse point: $PatchedOutputFolder"
+}
 if ($RunDate -notmatch '^\d{8}$') {
     throw "RunDate must use YYYYMMDD format."
 }
@@ -58,7 +62,7 @@ $casePython = @{
     'urllib3' = '3.13'
 }
 
-$sourceCases = Get-ChildItem -LiteralPath $PatchedOutputFolder -Directory -ErrorAction SilentlyContinue |
+$sourceCases = Get-ChildItem -LiteralPath $PatchedOutputFolder -Directory -Force -ErrorAction SilentlyContinue |
     Sort-Object Name
 if ($sourceCases.Count -eq 0) {
     $sourceCases = @([System.IO.DirectoryInfo]::new($PatchedOutputFolder))
@@ -70,10 +74,57 @@ $results = [ordered]@{
 }
 
 foreach ($sourceCase in $sourceCases) {
+    if ($sourceCase.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        throw "Refusing reparse point in patched output: $($sourceCase.FullName)"
+    }
     $caseName = $sourceCase.Name
     $caseDestination = Join-Path $scratchRoot $caseName
     New-Item -ItemType Directory -Path $caseDestination -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $sourceCase.FullName '*') -Destination $caseDestination -Recurse -Force
+
+    $sourceDirectories = New-Object System.Collections.Generic.List[string]
+    $sourceFiles = New-Object System.Collections.Generic.List[object]
+    $pendingDirectories = New-Object 'System.Collections.Generic.Stack[string]'
+    $pendingDirectories.Push($sourceCase.FullName)
+    while ($pendingDirectories.Count -gt 0) {
+        $sourceDirectory = $pendingDirectories.Pop()
+        foreach ($item in Get-ChildItem -LiteralPath $sourceDirectory -Force) {
+            if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+                throw "Refusing reparse point in patched output: $($item.FullName)"
+            }
+            $relativePath = $item.FullName.Substring($sourceCase.FullName.Length).TrimStart('\')
+            $destinationPath = Join-Path $caseDestination $relativePath
+            if ($item.PSIsContainer) {
+                if (Test-Path -LiteralPath $destinationPath) {
+                    throw "Refusing to overwrite existing destination: $destinationPath"
+                }
+                $sourceDirectories.Add($relativePath)
+                $pendingDirectories.Push($item.FullName)
+            }
+            else {
+                if (Test-Path -LiteralPath $destinationPath) {
+                    throw "Refusing to overwrite existing destination: $destinationPath"
+                }
+                $sourceFiles.Add([pscustomobject]@{
+                    Source = $item.FullName
+                    Destination = $destinationPath
+                })
+            }
+        }
+    }
+
+    foreach ($relativePath in $sourceDirectories) {
+        New-Item -ItemType Directory -Path (Join-Path $caseDestination $relativePath) | Out-Null
+    }
+    foreach ($sourceFile in $sourceFiles) {
+        if (Test-Path -LiteralPath $sourceFile.Destination) {
+            throw "Refusing to overwrite existing destination: $($sourceFile.Destination)"
+        }
+        $destinationParent = Split-Path -Parent $sourceFile.Destination
+        if (-not (Test-Path -LiteralPath $destinationParent -PathType Container)) {
+            New-Item -ItemType Directory -Path $destinationParent | Out-Null
+        }
+        [System.IO.File]::Copy($sourceFile.Source, $sourceFile.Destination, $false)
+    }
 
     $hiddenTestRoot = Join-Path (Join-Path $StoreRoot 'hidden_tests') $caseName
     $python = $null
